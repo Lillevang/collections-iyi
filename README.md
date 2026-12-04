@@ -73,3 +73,7 @@ Run them from the package root: two of the test files start other programs by re
 - `spec/expect.iyi` holds the one assertion they use: `expect a == b` panics with the expression and its line when it is false.
 - `panics_test.iyi` covers what the library answers with a panic. A panic ends the program it happens in, so the test builds `spec/panics.iyi` once and runs it per case, checking the exit code and the message.
 - `examples_test.iyi` runs `examples/tour.iyi`, a separate project that requires this package, so a module that stops being importable from outside fails the suite.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
