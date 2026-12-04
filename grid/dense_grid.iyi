@@ -1,0 +1,83 @@
+module grid/dense_grid
+
+import std/enumerable::{Enumerable}
+
+# A fixed-size grid stored as one flat array, row after row. Every cell
+# holds a value from the start, and reading or writing one is an array
+# index, so this is the grid for work that touches most cells; `grid` is the
+# sparse one, with pathfinding.
+#
+# ```
+# grid = DenseGrid(Int32).new(1_000, 1_000, 0)
+# grid.update_rect(0, 0, 2, 2) { |cell| cell + 1 }
+# grid[1, 1] # => 1
+# grid.sum   # => 9
+# ```
+#
+# Coordinates are `(row, col)`. One outside the grid is a mistake in the
+# caller and panics, as an array index out of range does.
+pub class DenseGrid(T)
+  getter rows : Int32
+  getter cols : Int32
+
+  @cells : Array(T)
+
+  def initialize(@rows : Int32, @cols : Int32, fill : T)
+    raise "dimensions must be positive (got #{@rows}x#{@cols})" unless @rows > 0 && @cols > 0
+    @cells = [fill] * (@rows * @cols)
+  end
+
+  def [](row : Int32, col : Int32) : T
+    @cells[index(row, col)]
+  end
+
+  def []=(row : Int32, col : Int32, value : T) : T
+    @cells[index(row, col)] = value
+  end
+
+  def in_bounds?(row : Int32, col : Int32) : Bool
+    row >= 0 && row < @rows && col >= 0 && col < @cols
+  end
+
+  # Replaces every cell in the rectangle between the two corners, both
+  # included, with what the block answers for it. The corners may be given
+  # in either order.
+  def update_rect(row1 : Int32, col1 : Int32, row2 : Int32, col2 : Int32, & : T -> T) : Nil
+    row1, row2 = row2, row1 if row1 > row2
+    col1, col2 = col2, col1 if col1 > col2
+    raise "rectangle out of bounds" unless in_bounds?(row1, col1) && in_bounds?(row2, col2)
+    (row1..row2).each do |row|
+      base = row * @cols
+      (col1..col2).each do |col|
+        @cells[base + col] = yield @cells[base + col]
+      end
+    end
+  end
+
+  # Sets every cell in the rectangle between the two corners to *value*.
+  def fill_rect(row1 : Int32, col1 : Int32, row2 : Int32, col2 : Int32, value : T) : Nil
+    update_rect(row1, col1, row2, col2) { |_cell| value }
+  end
+
+  # Every cell, row by row.
+  def each(& : T -> Nil) : Nil
+    @cells.each { |cell| yield cell }
+  end
+
+  # Every cell with its row and column, row by row.
+  def each_with_coords(& : T, Int32, Int32 -> Nil) : Nil
+    @cells.each_with_index do |cell, index|
+      yield cell, index // @cols, index % @cols
+    end
+  end
+
+  private def index(row : Int32, col : Int32) : Int32
+    raise "(#{row}, #{col}) out of bounds" unless in_bounds?(row, col)
+    row * @cols + col
+  end
+end
+
+# `max`, `sum`, `count`, `tally`, `to_a` and the rest, from `each`.
+impl Enumerable for DenseGrid(T) forall T
+  type Elem = T
+end

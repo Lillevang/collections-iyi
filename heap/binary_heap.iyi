@@ -1,0 +1,48 @@
+module heap/binary_heap
+
+import heap/heap::{Heap}
+
+# A binary heap whose order is one question: does *a* belong nearer the root
+# than *b*? The two subclasses answer it with `<`, which is all an element
+# type has to have.
+pub abstract class BinaryHeap(T) < Heap(T)
+  private abstract def before?(a : T, b : T) : Bool
+
+  private def swim_up(index : Int32) : Nil
+    while index > 0
+      parent = (index - 1) // 2
+      break unless before?(@elements[index], @elements[parent])
+      swap(index, parent)
+      index = parent
+    end
+  end
+
+  private def swim_down(index : Int32) : Nil
+    size = @elements.size
+    loop do
+      left = 2 * index + 1
+      right = 2 * index + 2
+      target = index
+      target = left if left < size && before?(@elements[left], @elements[target])
+      target = right if right < size && before?(@elements[right], @elements[target])
+      break if target == index
+
+      swap(index, target)
+      index = target
+    end
+  end
+end
+
+# The smallest element is the root.
+pub class BinaryHeapMin(T) < BinaryHeap(T)
+  private def before?(a : T, b : T) : Bool
+    a < b
+  end
+end
+
+# The largest element is the root.
+pub class BinaryHeapMax(T) < BinaryHeap(T)
+  private def before?(a : T, b : T) : Bool
+    b < a
+  end
+end

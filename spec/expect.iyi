@@ -1,0 +1,7 @@
+module spec/expect
+
+# The one assertion the tests use: `expect a == b` panics, naming the
+# expression, when it is not true.
+pub macro expect(condition)
+  raise "expected " + {{ condition.stringify }} unless {{ condition }}
+end

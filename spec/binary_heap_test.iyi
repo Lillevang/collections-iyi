@@ -1,0 +1,114 @@
+module spec/binary_heap_test
+
+import heap/binary_heap::{BinaryHeapMax, BinaryHeapMin}
+import heap/heap::{EmptyHeap}
+import spec/expect::{expect}
+
+# 10,000 numbers that look shuffled and are the same on every run.
+def scrambled : Array(Int32)
+  numbers = [] of Int32
+  seed = 12_345
+  10_000.times do
+    seed = (seed * 1_103 + 12_347) % 1_000_003
+    numbers << seed
+  end
+  numbers
+end
+
+def drain(heap : BinaryHeapMin(Int32) | BinaryHeapMax(Int32)) : Array(Int32)
+  drained = [] of Int32
+  until heap.empty?
+    drained << heap.pop.or_panic
+  end
+  drained
+end
+
+test "BinaryHeapMin: pops the smallest element first" do
+  heap = BinaryHeapMin(Int32).new
+  heap.add_all([10, 20, 5])
+
+  expect heap.pop == 5
+  expect heap.pop == 10
+  expect heap.pop == 20
+end
+
+test "BinaryHeapMin: sorts a large dataset ascending" do
+  dataset = scrambled
+  heap = BinaryHeapMin(Int32).new
+  heap.add_all(dataset)
+
+  expect drain(heap) == dataset.sorted
+end
+
+test "BinaryHeapMax: pops the largest element first" do
+  heap = BinaryHeapMax(Int32).new
+  heap.add_all([10, 20, 5])
+
+  expect heap.pop == 20
+  expect heap.pop == 10
+  expect heap.pop == 5
+end
+
+test "BinaryHeapMax: sorts a large dataset descending" do
+  dataset = scrambled
+  heap = BinaryHeapMax(Int32).new
+  heap.add_all(dataset)
+
+  expect drain(heap) == dataset.sorted.reversed
+end
+
+test "peek leaves the root in place" do
+  heap = BinaryHeapMin(Int32).new
+  heap.add(7)
+  heap.add(3)
+
+  expect heap.peek == 3
+  expect heap.size == 2
+end
+
+test "sorted does not empty the heap" do
+  heap = BinaryHeapMin(Int32).new
+  heap.add_all([3, 1, 2])
+
+  expect heap.sorted == [1, 2, 3]
+  expect heap.size == 3
+end
+
+test "an empty heap answers EmptyHeap instead of a value" do
+  heap = BinaryHeapMin(Int32).new
+
+  expect heap.peek.is_a?(EmptyHeap)
+  expect heap.pop.is_a?(EmptyHeap)
+  expect heap.pop.or(-1) == -1
+end
+
+# An element type of our own: the heaps ask it for `<` and nothing else.
+struct Task
+  getter name : String
+  getter urgency : Int32
+
+  def initialize(@name : String, @urgency : Int32)
+  end
+
+  def <(other : Task) : Bool
+    urgency < other.urgency
+  end
+end
+
+test "a heap of a struct that defines only <" do
+  smallest = BinaryHeapMin(Task).new
+  largest = BinaryHeapMax(Task).new
+  [Task.new("b", 2), Task.new("c", 3), Task.new("a", 1)].each do |task|
+    smallest.add(task)
+    largest.add(task)
+  end
+
+  expect smallest.sorted.map(&.name) == ["a", "b", "c"]
+  expect largest.sorted.map(&.name) == ["c", "b", "a"]
+end
+
+test "a heap keeps duplicates" do
+  heap = BinaryHeapMin(Int32).new
+  heap.add_all([2, 1, 2, 1])
+  expect heap.sorted == [1, 1, 2, 2]
+end

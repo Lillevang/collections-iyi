@@ -1,0 +1,49 @@
+# One call into every module, through the paths a consumer writes.
+#
+#     cd examples && iyi run tour.iyi
+import github.com/lillevang/collections-iyi/heap/binary_heap::{BinaryHeapMax}
+import github.com/lillevang/collections-iyi/counter::{Counter}
+import github.com/lillevang/collections-iyi/grid/dense_grid::{DenseGrid}
+import github.com/lillevang/collections-iyi/disjoint_set::{DisjointSet}
+import github.com/lillevang/collections-iyi/graph/graph::{Graph}
+import github.com/lillevang/collections-iyi/grid/grid::{Grid}
+import github.com/lillevang/collections-iyi/heap/priority_queue::{PriorityQueue}
+import github.com/lillevang/collections-iyi/graph/weighted_graph::{WeightedGraph}
+import std/enumerable
+import std/text
+
+heap = BinaryHeapMax(Int32).new
+heap.add_all([3, 9, 4])
+puts "heap: #{heap.pop.or(-1)}"
+
+puts "counter: #{Counter(Char).new("mississippi".chars).most_common(1)}"
+
+lights = DenseGrid(Int32).new(3, 3, 0)
+lights.fill_rect(0, 0, 1, 1, 1)
+puts "dense grid: #{lights.sum}"
+
+sets = DisjointSet(Int32).new
+sets.union(1, 2)
+sets.union(3, 4)
+puts "disjoint set: #{sets.count}"
+
+friends = Graph(String).new
+friends.add_edge("a", "b")
+friends.add_edge("b", "c")
+friends.add_edge("a", "c")
+puts "graph: #{friends.largest_clique}"
+
+maze = Grid.from_string("..#\n#..\n...")
+if found = maze.shortest_path({0, 0}, {2, 2})
+  puts "grid: #{found[0]}"
+end
+
+queue = PriorityQueue(String, Int32).new
+queue.push("later", 5).push("first", 1)
+puts "priority queue: #{queue.pop.or("empty")}"
+
+roads = WeightedGraph(String, Int32).new
+roads.add_edge("a", "b", 4)
+roads.add_edge("b", "c", 1)
+roads.add_edge("a", "c", 7)
+puts "weighted graph: #{roads.dijkstra("a")["c"]}"

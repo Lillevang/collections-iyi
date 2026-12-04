@@ -1,0 +1,296 @@
+module spec/grid_test
+
+import grid/grid::{Grid, Point}
+import spec/expect::{expect}
+
+def at(x : Int32, y : Int32) : Point
+  Point.new(x, y)
+end
+
+def coords(points : Array(Point)) : Array(Tuple(Int32, Int32))
+  points.map { |point| {point.x, point.y} }
+end
+
+test "Grid: knows its size" do
+  grid = Grid(Int32).new(3, 3, 0)
+  expect grid.rows == 3
+  expect grid.cols == 3
+end
+
+test "Grid: a cell that differs from the default is blocked" do
+  grid = Grid(Bool).new(70, 70, false)
+  [{1, 1}, {2, 2}, {3, 3}].each { |cell| grid.set(cell[0], cell[1], true) }
+
+  expect grid.blocked?(1, 1)
+  expect grid.blocked?(2, 2)
+  expect grid.blocked?(3, 3)
+  expect grid.blocked?(4, 4) == false
+  grid.set(4, 4, true)
+  expect grid.blocked?(4, 4)
+end
+
+test "Grid#neighbors: leaves blocked cells out unless asked" do
+  grid = Grid(Bool).new(5, 5, false)
+  grid.set(2, 2, true)
+  grid.set(2, 3, true)
+
+  expect grid.neighbors(2, 2) == [at(1, 2), at(3, 2), at(2, 1)]
+  expect grid.neighbors(2, 2, false) == [at(1, 2), at(3, 2), at(2, 1), at(2, 3)]
+end
+
+test "Grid#neighbors: adds the diagonals when asked" do
+  grid = Grid(Bool).new(5, 5, false)
+  expected = [at(1, 2), at(3, 2), at(2, 1), at(2, 3), at(1, 1), at(1, 3), at(3, 1), at(3, 3)]
+  expect grid.neighbors(2, 2, diagonal: true) == expected
+end
+
+test "Grid#neighbors: clips at the edge" do
+  grid = Grid(Bool).new(5, 5, false)
+  expect grid.neighbors(0, 0, diagonal: true) == [at(1, 0), at(0, 1), at(1, 1)]
+end
+
+test "Grid.from_string: builds a Char grid from lines" do
+  grid = Grid.from_string("#..\n.#.\n..#")
+  expect grid.rows == 3
+  expect grid.cols == 3
+  expect grid.get(0, 0) == '#'
+  expect grid.get(1, 1) == '#'
+  expect grid.get(0, 1) == '.'
+end
+
+test "Grid.from_string: '.' is the default, so anything else is blocked" do
+  grid = Grid.from_string("#.\n..")
+  expect grid.blocked?(0, 0)
+  expect grid.blocked?(0, 1) == false
+end
+
+test "Grid.from_string: maps characters through a block" do
+  grid = Grid(Int32).from_string("12\n34", 0) { |char, _x, _y| char.ord - '0'.ord }
+  expect grid.get(0, 0) == 1
+  expect grid.get(0, 1) == 2
+  expect grid.get(1, 0) == 3
+  expect grid.get(1, 1) == 4
+end
+
+test "Grid.from_string: pads ragged lines with the default" do
+  grid = Grid.from_string("abc\nde")
+  expect grid.rows == 2
+  expect grid.cols == 3
+  expect grid.get(1, 1) == 'e'
+  expect grid.get(1, 2) == '.'
+end
+
+test "Grid.from_string: takes another default" do
+  grid = Grid.from_string("ab\nc", '#')
+  expect grid.get(1, 1) == '#'
+end
+
+test "Grid#wrap: folds coordinates back onto the grid" do
+  grid = Grid(Int32).new(5, 5, 0)
+  expect grid.wrap(-1, 5) == at(4, 0)
+  expect grid.wrap(6, -2) == at(1, 3)
+  expect grid.wrap(2, 3) == at(2, 3)
+end
+
+test "Grid#neighbors: wraps on a torus" do
+  grid = Grid(Bool).new(5, 5, false)
+  expect grid.neighbors(0, 0, toroidal: true) == [at(4, 0), at(1, 0), at(0, 4), at(0, 1)]
+end
+
+test "Grid#neighbors: a tiny torus has no duplicates and no origin" do
+  grid = Grid(Bool).new(2, 2, false)
+  expect grid.neighbors(0, 0, toroidal: true) == [at(1, 0), at(0, 1)]
+end
+
+test "Grid#shortest_path: crosses an empty grid" do
+  grid = Grid(Bool).new(5, 5, false)
+  found = grid.shortest_path(at(0, 0), at(4, 4))
+  expect found.nil? == false
+  if found
+    steps, path = found
+    expect steps == 8
+    expect path.first == at(0, 0)
+    expect path.last == at(4, 4)
+    expect path.size == steps + 1
+    (1...path.size).each do |index|
+      a = path[index - 1]
+      b = path[index]
+      expect (a.x - b.x).abs + (a.y - b.y).abs == 1
+    end
+  end
+end
+
+test "Grid#shortest_path: takes {row, col} tuples too" do
+  grid = Grid(Bool).new(5, 5, false)
+  found = grid.shortest_path({0, 0}, {4, 4})
+  expect found.nil? == false
+  expect found[0] == 8 if found
+end
+
+test "Grid#shortest_path: goes round a wall" do
+  grid = Grid(Bool).new(5, 5, false)
+  grid.set(1, 0, true)
+  grid.set(1, 1, true)
+  grid.set(1, 2, true)
+
+  found = grid.shortest_path(at(0, 0), at(4, 4))
+  expect found.nil? == false
+  expect found[0] == 8 if found
+end
+
+test "Grid#shortest_path: nil when the goal is blocked" do
+  grid = Grid(Bool).new(5, 5, false)
+  grid.set(4, 4, true)
+  expect grid.shortest_path(at(0, 0), at(4, 4)).nil?
+end
+
+test "Grid#shortest_path: nil when the start is blocked" do
+  grid = Grid(Bool).new(5, 5, false)
+  grid.set(0, 0, true)
+  expect grid.shortest_path(at(0, 0), at(4, 4)).nil?
+end
+
+test "Grid#shortest_path: nil when a wall separates the ends" do
+  grid = Grid(Bool).new(5, 5, false)
+  (0...5).each { |col| grid.set(2, col, true) }
+  expect grid.shortest_path(at(0, 0), at(4, 4)).nil?
+end
+
+test "Grid#flood_fill: fills a connected region and returns its cells" do
+  grid = Grid(Int32).new(3, 3, 0)
+  [{0, 0}, {0, 1}, {1, 0}, {1, 1}].each { |cell| grid.set(cell[0], cell[1], 1) }
+
+  filled = grid.flood_fill(0, 0, 9)
+  expect coords(filled).size == 4
+  [{0, 0}, {0, 1}, {1, 0}, {1, 1}].each { |cell| expect coords(filled).includes?(cell) }
+  expect grid.get(0, 0) == 9
+  expect grid.get(1, 1) == 9
+  expect grid.get(2, 2) == 0
+end
+
+test "Grid#flood_fill: stops at a different value" do
+  grid = Grid(Int32).new(1, 3, 0)
+  grid.set(0, 0, 1)
+  grid.set(0, 1, 2)
+  grid.set(0, 2, 1)
+
+  expect coords(grid.flood_fill(0, 0, 9)) == [{0, 0}]
+  expect grid.get(0, 2) == 1
+end
+
+test "Grid#flood_fill: crosses diagonals only when asked" do
+  orthogonal = Grid(Int32).new(3, 3, 0)
+  orthogonal.set(0, 0, 1)
+  orthogonal.set(1, 1, 1)
+  expect orthogonal.flood_fill(0, 0, 9).size == 1
+
+  diagonal = Grid(Int32).new(3, 3, 0)
+  diagonal.set(0, 0, 1)
+  diagonal.set(1, 1, 1)
+  expect diagonal.flood_fill(0, 0, 9, diagonal: true).size == 2
+end
+
+test "Grid#flood_fill: ends when the new value is the old one" do
+  grid = Grid(Int32).new(2, 2, 5)
+  expect grid.flood_fill(0, 0, 5).size == 4
+end
+
+test "Grid#region: finds the region and leaves the grid alone" do
+  grid = Grid(Int32).new(3, 3, 0)
+  [{0, 0}, {0, 1}, {1, 0}].each { |cell| grid.set(cell[0], cell[1], 1) }
+
+  region = coords(grid.region(0, 0))
+  expect region.size == 3
+  [{0, 0}, {0, 1}, {1, 0}].each { |cell| expect region.includes?(cell) }
+  expect grid.get(0, 0) == 1
+end
+
+test "Grid#region: crosses diagonals only when asked" do
+  grid = Grid(Int32).new(3, 3, 0)
+  grid.set(0, 0, 1)
+  grid.set(1, 1, 1)
+  expect grid.region(0, 0).size == 1
+  expect grid.region(0, 0, diagonal: true).size == 2
+end
+
+test "Grid#render: draws walls, free cells and a path" do
+  grid = Grid.from_string("..\n#.")
+  expect grid.render == "..\n#."
+  expect grid.render([at(0, 0), at(0, 1)]) == "oo\n#."
+end
+
+test "Grid#wrap: folds coordinates several grids away" do
+  grid = Grid(Int32).new(5, 5, 0)
+  expect grid.wrap(-11, 23) == at(4, 3)
+  expect grid.wrap(-5, -10) == at(0, 0)
+  expect grid.wrap(10, 5) == at(0, 0)
+
+  wide = Grid(Int32).new(2, 7, 0)
+  expect wide.wrap(-1, -1) == at(1, 6)
+end
+
+test "Grid#neighbors: a torus leaves blocked cells out unless asked" do
+  grid = Grid(Bool).new(5, 5, false)
+  grid.set(4, 0, true) # the cell "up" from (0, 0), across the edge
+
+  expect grid.neighbors(0, 0, toroidal: true) == [at(1, 0), at(0, 4), at(0, 1)]
+  expect grid.neighbors(0, 0, filter_blocked: false, toroidal: true) == [at(4, 0), at(1, 0), at(0, 4), at(0, 1)]
+end
+
+test "Grid#neighbors: a torus with diagonals wraps the corners" do
+  grid = Grid(Bool).new(5, 5, false)
+  expected = [at(4, 0), at(1, 0), at(0, 4), at(0, 1), at(4, 4), at(4, 1), at(1, 4), at(1, 1)]
+  expect grid.neighbors(0, 0, diagonal: true, toroidal: true) == expected
+end
+
+test "Grid#neighbors: a 2x2 torus with diagonals has the other three cells once" do
+  grid = Grid(Bool).new(2, 2, false)
+  expect grid.neighbors(0, 0, diagonal: true, toroidal: true) == [at(1, 0), at(0, 1), at(1, 1)]
+end
+
+test "Grid#neighbors: a 1x1 torus has none" do
+  grid = Grid(Bool).new(1, 1, false)
+  expect grid.neighbors(0, 0, diagonal: true, toroidal: true).empty?
+end
+
+test "Grid#shortest_path: walks through walls when blocked cells are not filtered" do
+  grid = Grid(Bool).new(3, 3, false)
+  (0...3).each { |col| grid.set(1, col, true) } # a wall across the middle
+
+  expect grid.shortest_path(at(0, 0), at(2, 0)).nil?
+  found = grid.shortest_path(at(0, 0), at(2, 0), filter_blocked: false)
+  expect found.nil? == false
+  if found
+    expect found[0] == 2
+    expect found[1] == [at(0, 0), at(1, 0), at(2, 0)]
+  end
+end
+
+test "Grid#shortest_path: a blocked end is no path even when unfiltered" do
+  grid = Grid(Bool).new(3, 3, false)
+  grid.set(2, 2, true)
+  expect grid.shortest_path(at(0, 0), at(2, 2), filter_blocked: false).nil?
+end
+
+test "Grid#shortest_path: from a cell to itself is zero steps" do
+  grid = Grid(Bool).new(3, 3, false)
+  found = grid.shortest_path(at(1, 1), at(1, 1))
+  expect found.nil? == false
+  if found
+    expect found[0] == 0
+    expect found[1] == [at(1, 1)]
+  end
+end
+
+test "Grid.from_string: an empty string is a grid with no cells" do
+  grid = Grid.from_string("")
+  expect grid.rows == 0
+  expect grid.cols == 0
+  expect grid.render == ""
+end
+
+test "Grid: a 1x1 grid" do
+  grid = Grid(Int32).new(1, 1, 0)
+  expect grid.neighbors(0, 0).empty?
+  expect grid.region(0, 0) == [at(0, 0)]
+end

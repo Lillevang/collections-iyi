@@ -1,0 +1,25 @@
+module spec/examples_test
+
+import spec/expect::{expect}
+import std/process::{Process}
+
+# `examples/` is a project of its own that requires this package, so
+# building it proves what a consumer sees: every module is exported and
+# importable by its full path.
+
+test "examples/tour.iyi builds and runs as a consumer of the package" do
+  result = Process.run("iyi", ["run", "tour.iyi"], chdir: "examples").or_panic
+  raise "tour.iyi failed:\n" + result.stderr unless result.success?
+
+  expected = [
+    "heap: 9",
+    "counter: [{'i', 4}]",
+    "dense grid: 4",
+    "disjoint set: 2",
+    "graph: [\"a\", \"b\", \"c\"]",
+    "grid: 4",
+    "priority queue: first",
+    "weighted graph: 5",
+  ]
+  expect result.stdout.lines == expected
+end

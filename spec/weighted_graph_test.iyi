@@ -1,0 +1,101 @@
+module spec/weighted_graph_test
+
+import graph/weighted_graph::{WeightedGraph}
+import spec/expect::{expect}
+
+test "WeightedGraph #initialize: creates an empty graph" do
+  graph = WeightedGraph(String, Int32).new
+  expect graph.empty?
+  expect graph.size == 0
+end
+
+test "WeightedGraph #add_edge: adds undirected edges by default" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 4)
+
+  expect graph.weight("a", "b") == 4
+  expect graph.weight("b", "a") == 4
+  expect graph.nodes.sorted == ["a", "b"]
+end
+
+test "WeightedGraph #add_edge: adds a one-way edge when directed" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 4, directed: true)
+
+  expect graph.weight("a", "b") == 4
+  expect (graph.weight("b", "a")).nil?
+end
+
+test "WeightedGraph #add_edge: overwrites the weight when re-adding an edge" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 4)
+  graph.add_edge("a", "b", 1)
+  expect graph.weight("a", "b") == 1
+end
+
+test "WeightedGraph #neighbors: returns the neighbor-to-weight map" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1)
+  graph.add_edge("a", "c", 2)
+  expect graph.neighbors("a") == {"b" => 1, "c" => 2}
+end
+
+test "WeightedGraph #neighbors: returns an empty map for an absent node" do
+  graph = WeightedGraph(String, Int32).new
+  expect (graph.neighbors("missing")).empty?
+end
+
+test "WeightedGraph #dijkstra: returns shortest distances to all reachable nodes" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1)
+  graph.add_edge("b", "c", 1)
+  graph.add_edge("a", "c", 5)
+
+  distances = graph.dijkstra("a")
+  expect distances == {"a" => 0, "b" => 1, "c" => 2}
+end
+
+test "WeightedGraph #dijkstra: omits unreachable nodes" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1)
+  graph.add_node("island")
+
+  distances = graph.dijkstra("a")
+  expect (distances.has_key?("island")) == false
+end
+
+test "WeightedGraph #shortest_path: prefers a cheaper multi-hop path over an expensive direct edge" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1)
+  graph.add_edge("b", "c", 1)
+  graph.add_edge("a", "c", 5)
+
+  expect graph.shortest_path("a", "c") == {2, ["a", "b", "c"]}
+end
+
+test "WeightedGraph #shortest_path: returns a zero-length path from a node to itself" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_node("a")
+  expect graph.shortest_path("a", "a") == {0, ["a"]}
+end
+
+test "WeightedGraph #shortest_path: returns nil when the target is unreachable" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1)
+  graph.add_node("c")
+  expect (graph.shortest_path("a", "c")).nil?
+end
+
+test "WeightedGraph #shortest_path: respects edge direction" do
+  graph = WeightedGraph(String, Int32).new
+  graph.add_edge("a", "b", 1, directed: true)
+  expect graph.shortest_path("a", "b") == {1, ["a", "b"]}
+  expect (graph.shortest_path("b", "a")).nil?
+end
+
+test "WeightedGraph #shortest_path: works with float weights" do
+  graph = WeightedGraph(Symbol, Float64).new
+  graph.add_edge(:a, :b, 1.5)
+  graph.add_edge(:b, :c, 2.0)
+  expect graph.shortest_path(:a, :c) == {3.5, [:a, :b, :c]}
+end

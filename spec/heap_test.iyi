@@ -1,0 +1,58 @@
+module spec/heap_test
+
+import heap/heap::{Heap}
+import spec/expect::{expect}
+
+# The smallest subclass that works: a min-heap that keeps its order by
+# sorting, which is slow and enough to show what a subclass has to supply.
+class SortingHeap(T) < Heap(T)
+  private def swim_up(index : Int32) : Nil
+    @elements.sort_in_place
+  end
+
+  private def swim_down(index : Int32) : Nil
+    @elements.sort_in_place
+  end
+end
+
+test "Heap: starts empty" do
+  heap = SortingHeap(Int32).new
+  expect heap.empty?
+  expect heap.elements == [] of Int32
+end
+
+test "Heap: adds single elements and whole arrays" do
+  heap = SortingHeap(Int32).new
+  heap.add(10)
+  heap.add_all([20, 5])
+
+  other = SortingHeap(Int32).new
+  other.add_all([30, 40])
+  heap.add_all(other.elements)
+
+  expect heap.size == 5
+  expect heap.elements == [5, 10, 20, 30, 40]
+end
+
+test "Heap: peeks at the root" do
+  heap = SortingHeap(Int32).new
+  heap.add_all([10, 20, 5])
+  expect heap.peek == 5
+  expect heap.size == 3
+end
+
+test "Heap: sorted leaves the heap as it was" do
+  heap = SortingHeap(Int32).new
+  heap.add_all([10, 20, 5])
+  expect heap.sorted == [5, 10, 20]
+  expect heap.size == 3
+end
+
+test "Heap: dup is independent of the original" do
+  heap = SortingHeap(Int32).new
+  heap.add_all([2, 1])
+  copy = heap.dup
+  copy.pop
+  expect heap.size == 2
+  expect copy.size == 1
+end

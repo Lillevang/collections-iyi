@@ -1,0 +1,124 @@
+module spec/counter_test
+
+import counter::{Counter}
+import spec/expect::{expect}
+import std/text
+import std/tuple
+
+test "Counter #initialize: creates an empty counter" do
+  counter = Counter(Int32).new
+  expect counter.empty?
+  expect counter.size == 0
+  expect counter.total == 0
+end
+
+test "Counter #initialize: tallies occurrences from an enumerable" do
+  counter = Counter(Char).new("mississippi".chars)
+  expect counter['i'] == 4
+  expect counter['s'] == 4
+  expect counter['p'] == 2
+  expect counter['m'] == 1
+end
+
+test "Counter #[]: returns 0 for absent keys without creating an entry" do
+  counter = Counter(String).new
+  expect counter["missing"] == 0
+  expect counter.size == 0
+end
+
+test "Counter #increment and #<<: increments by one via <<" do
+  counter = Counter(Symbol).new
+  counter << :a << :a << :b
+  expect counter[:a] == 2
+  expect counter[:b] == 1
+end
+
+test "Counter #increment and #<<: increments by an arbitrary amount and returns the new count" do
+  counter = Counter(Symbol).new
+  expect counter.increment(:a, 5) == 5
+  expect counter.increment(:a, -2) == 3
+end
+
+test "Counter #[]=: sets a count explicitly" do
+  counter = Counter(String).new
+  counter["x"] = 7
+  expect counter["x"] == 7
+end
+
+test "Counter counts beyond Int32: accumulates values larger than Int32::MAX without overflowing" do
+  counter = Counter(Symbol).new
+  big = 5_000_000_000_i64 # > Int32::MAX (~2.1e9)
+  counter.increment(:fish, big)
+  counter.increment(:fish, big)
+
+  expect counter[:fish] == 10_000_000_000_i64
+  expect counter.total == 10_000_000_000_i64
+end
+
+test "Counter #total: sums all counts" do
+  counter = Counter(Int32).new([1, 1, 2, 3, 3, 3])
+  expect counter.total == 6
+end
+
+test "Counter #most_common: returns the n most common entries" do
+  counter = Counter(Char).new("aaabbc".chars)
+  expect counter.most_common(1) == [{'a', 3_i64}]
+  expect counter.most_common(2) == [{'a', 3_i64}, {'b', 2_i64}]
+end
+
+test "Counter #most_common: returns all entries sorted by count when given no argument" do
+  counter = Counter(Char).new("aaabbc".chars)
+  expect counter.most_common.map(&.last) == [3_i64, 2_i64, 1_i64]
+end
+
+test "Counter #elements: yields each key repeated by its count, skipping non-positive" do
+  counter = Counter(String).new
+  counter["a"] = 3
+  counter["b"] = 0
+  counter["c"] = -1
+  expect counter.elements.sorted == ["a", "a", "a"]
+end
+
+test "Counter #delete: removes a key and returns its previous count" do
+  counter = Counter(Int32).new([1, 1])
+  expect counter.delete(1) == 2
+  expect counter[1] == 0
+  expect (counter.delete(9)).nil?
+end
+
+test "Counter #+: sums counts and keeps only positive totals" do
+  a = Counter(Char).new("aab".chars)
+  b = Counter(Char).new("bcc".chars)
+  sum = a + b
+  expect sum['a'] == 2
+  expect sum['b'] == 2
+  expect sum['c'] == 2
+end
+
+test "Counter #-: subtracts counts and drops non-positive results" do
+  a = Counter(Char).new("aaab".chars)
+  b = Counter(Char).new("abb".chars)
+  diff = a - b
+  expect diff['a'] == 2
+  expect diff['b'] == 0
+  expect (diff.keys.includes?('b')) == false
+end
+
+test "Counter #==: compares stored counts" do
+  a = Counter(Int32).new([1, 2, 2])
+  b = Counter(Int32).new([2, 1, 2])
+  expect(a == b)
+end
+
+test "Counter #most_common: asking for more than there are returns them all" do
+  counter = Counter(Char).new("aab".chars)
+  expect counter.most_common(10) == [{'a', 2_i64}, {'b', 1_i64}]
+  expect counter.most_common(0).empty?
+end
+
+test "Counter #most_common: an empty counter" do
+  counter = Counter(Char).new
+  expect counter.most_common.empty?
+  expect counter.most_common(3).empty?
+  expect counter.total == 0
+end

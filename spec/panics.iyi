@@ -1,0 +1,25 @@
+module spec/panics
+
+# Does one thing the library answers with a panic, named by the first
+# argument. `panics_test.iyi` builds this and runs it once per case: a panic
+# ends the program it happens in, so it cannot be caught inside a test.
+import grid/grid::{Grid}
+import grid/dense_grid::{DenseGrid}
+
+grid = Grid(Int32).new(3, 3, 0)
+dense = DenseGrid(Int32).new(2, 2, 0)
+
+case Program.args[0]? || ""
+when "grid-get"        then grid.get(3, 0)
+when "grid-set"        then grid.set(0, -1, 1)
+when "grid-neighbors"  then grid.neighbors(5, 5)
+when "grid-region"     then grid.region(-1, 0)
+when "grid-flood-fill" then grid.flood_fill(0, 3, 1)
+when "dense-get"       then dense[5, 0]
+when "dense-set"       then dense[0, 2] = 1
+when "dense-rect"      then dense.fill_rect(0, 0, 2, 2, 1)
+when "dense-zero-rows" then DenseGrid(Int32).new(0, 3, 0)
+when "dense-negative"  then DenseGrid(Int32).new(3, -1, 0)
+when "fine"            then puts grid.get(2, 2)
+else                        puts "unknown case"
+end

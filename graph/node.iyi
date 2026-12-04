@@ -1,0 +1,18 @@
+module graph/node
+
+pub class Node(T)
+  property value : T
+  property neighbors : Array(Node(T))
+
+  def initialize(@value : T)
+    @neighbors = [] of Node(T)
+  end
+
+  def ==(other : Node(T)) : Bool
+    value == other.value
+  end
+
+  def hash : Int32
+    value.hash
+  end
+end

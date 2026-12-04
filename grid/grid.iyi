@@ -1,0 +1,235 @@
+module grid/grid
+
+# A cell's position: `x` is the row and `y` the column.
+pub struct Point
+  getter x : Int32
+  getter y : Int32
+
+  def initialize(@x : Int32, @y : Int32)
+  end
+
+  def ==(other : Point) : Bool
+    @x == other.x && @y == other.y
+  end
+
+  def hash : Int32
+    {@x, @y}.hash
+  end
+end
+
+# A sparse grid: cells hold a default value until one is set, and a cell
+# that differs from the default counts as blocked. It knows its neighbours,
+# connected regions and shortest paths.
+#
+# ```
+# grid = Grid.from_string("...\n.#.\n...")
+# grid.neighbors(0, 0)
+# if found = grid.shortest_path({0, 0}, {2, 2})
+#   distance, path = found
+# end
+# ```
+#
+# A coordinate outside the grid is a mistake in the caller and panics, as an
+# array index out of range does.
+pub class Grid(T)
+  getter rows : Int32
+  getter cols : Int32
+
+  def initialize(@rows : Int32, @cols : Int32, @default_value : T)
+    @cells = {} of Point => T
+  end
+
+  # A grid of the characters of *text*, one row per line. Shorter lines are
+  # padded with *default_value*.
+  def self.from_string(text : String, default_value : Char = '.') : Grid(Char)
+    lines = text.lines
+    cols = 0
+    lines.each { |line| cols = line.size if line.size > cols }
+    grid = Grid(Char).new(lines.size, cols, default_value)
+    lines.each_with_index do |line, x|
+      y = 0
+      line.each_char do |char|
+        grid.set(x, y, char)
+        y += 1
+      end
+    end
+    grid
+  end
+
+  # A grid of what the block answers for each character of *text* and its
+  # row and column. Shorter lines are padded with *default_value*.
+  def self.from_string(text : String, default_value : T, & : Char, Int32, Int32 -> T) : Grid(T)
+    lines = text.lines
+    cols = 0
+    lines.each { |line| cols = line.size if line.size > cols }
+    grid = Grid(T).new(lines.size, cols, default_value)
+    lines.each_with_index do |line, x|
+      y = 0
+      line.each_char do |char|
+        grid.set(x, y, yield char, x, y)
+        y += 1
+      end
+    end
+    grid
+  end
+
+  def set(x : Int32, y : Int32, value : T) : T
+    check(x, y)
+    @cells[Point.new(x, y)] = value
+  end
+
+  def get(x : Int32, y : Int32) : T
+    check(x, y)
+    @cells.fetch(Point.new(x, y), @default_value)
+  end
+
+  # Whether the cell holds anything but the default value.
+  def blocked?(x : Int32, y : Int32) : Bool
+    get(x, y) != @default_value
+  end
+
+  def in_bounds?(x : Int32, y : Int32) : Bool
+    x >= 0 && x < @rows && y >= 0 && y < @cols
+  end
+
+  # The cells next to `(x, y)`: the four orthogonal ones, or all eight with
+  # *diagonal*. Blocked cells are left out unless *filter_blocked* is false.
+  # With *toroidal* the grid wraps at its edges.
+  def neighbors(x : Int32, y : Int32, filter_blocked : Bool = true, diagonal : Bool = false, toroidal : Bool = false) : Array(Point)
+    check(x, y)
+    origin = Point.new(x, y)
+    result = [] of Point
+    directions(diagonal).each do |step|
+      nx = x + step[0]
+      ny = y + step[1]
+      if toroidal
+        point = wrap(nx, ny)
+        next if point == origin || result.includes?(point)
+      else
+        next unless in_bounds?(nx, ny)
+        point = Point.new(nx, ny)
+      end
+      result << point unless filter_blocked && blocked?(point.x, point.y)
+    end
+    result
+  end
+
+  # The cell `(x, y)` lands on when the grid wraps at its edges. `%` keeps
+  # the sign of its left side here, hence the second step.
+  def wrap(x : Int32, y : Int32) : Point
+    Point.new((x % @rows + @rows) % @rows, (y % @cols + @cols) % @cols)
+  end
+
+  # The fewest orthogonal steps from *start* to *goal* and the cells along
+  # the way, both ends included, or nil when there is no way through. Blocked
+  # cells are walls unless *filter_blocked* is false.
+  def shortest_path(start : Point, goal : Point, filter_blocked : Bool = true) : Tuple(Int32, Array(Point)) | Nil
+    return nil if blocked?(start.x, start.y) || blocked?(goal.x, goal.y)
+
+    queue = [start]
+    visited = Set(Point).new
+    visited.add(start)
+    came_from = {} of Point => Point
+
+    until queue.empty?
+      point = queue.shift
+      return reconstruct_path(came_from, start, goal) if point == goal
+
+      directions(false).each do |step|
+        nx = point.x + step[0]
+        ny = point.y + step[1]
+        next unless in_bounds?(nx, ny)
+        next if filter_blocked && blocked?(nx, ny)
+
+        neighbor = Point.new(nx, ny)
+        next unless visited.add(neighbor)
+        came_from[neighbor] = point
+        queue << neighbor
+      end
+    end
+    nil
+  end
+
+  # As above, with each end given as `{row, col}`.
+  def shortest_path(start : Tuple(Int32, Int32), goal : Tuple(Int32, Int32), filter_blocked : Bool = true) : Tuple(Int32, Array(Point)) | Nil
+    shortest_path(Point.new(start[0], start[1]), Point.new(goal[0], goal[1]), filter_blocked)
+  end
+
+  # Every cell connected to `(x, y)` through cells holding the same value,
+  # itself included.
+  def region(x : Int32, y : Int32, diagonal : Bool = false) : Array(Point)
+    check(x, y)
+    collect_region(x, y, diagonal)
+  end
+
+  # Sets the region around `(x, y)` to *new_value* and returns its cells.
+  def flood_fill(x : Int32, y : Int32, new_value : T, diagonal : Bool = false) : Array(Point)
+    check(x, y)
+    filled = collect_region(x, y, diagonal)
+    filled.each { |point| set(point.x, point.y, new_value) }
+    filled
+  end
+
+  # The grid as text, one line per row: `#` for a blocked cell, `.` for a
+  # free one and `o` for a cell on *path*.
+  def render(path : Array(Point) = [] of Point) : String
+    on_path = Set(Point).new
+    path.each { |point| on_path.add(point) }
+
+    lines = (0...@rows).map do |x|
+      (0...@cols).map do |y|
+        if on_path.includes?(Point.new(x, y))
+          "o"
+        elsif blocked?(x, y)
+          "#"
+        else
+          "."
+        end
+      end.join
+    end
+    lines.join("\n")
+  end
+
+  # Prints what `render` answers.
+  def print_grid(path : Array(Point) = [] of Point) : Nil
+    puts render(path)
+  end
+
+  private def check(x : Int32, y : Int32) : Nil
+    raise "(#{x}, #{y}) is outside the #{@rows}x#{@cols} grid" unless in_bounds?(x, y)
+  end
+
+  private def directions(diagonal : Bool) : Array(Tuple(Int32, Int32))
+    orthogonal = [{-1, 0}, {1, 0}, {0, -1}, {0, 1}]
+    diagonal ? orthogonal + [{-1, -1}, {-1, 1}, {1, -1}, {1, 1}] : orthogonal
+  end
+
+  private def reconstruct_path(came_from : Hash(Point, Point), start : Point, goal : Point) : Tuple(Int32, Array(Point))
+    path = [goal]
+    current = goal
+    while current != start
+      current = came_from[current]
+      path << current
+    end
+    {path.size - 1, path.reversed}
+  end
+
+  private def collect_region(x : Int32, y : Int32, diagonal : Bool) : Array(Point)
+    start = Point.new(x, y)
+    target = get(x, y)
+    region = [] of Point
+    visited = Set(Point).new
+    visited.add(start)
+    queue = [start]
+
+    until queue.empty?
+      point = queue.shift
+      region << point
+      neighbors(point.x, point.y, filter_blocked: false, diagonal: diagonal).each do |neighbor|
+        next unless get(neighbor.x, neighbor.y) == target
+        queue << neighbor if visited.add(neighbor)
+      end
+    end
+    region
+  end
+end

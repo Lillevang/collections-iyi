@@ -1,0 +1,4 @@
+module collections_iyi
+
+# The version the next release tag will carry.
+pub VERSION = "0.1.0"

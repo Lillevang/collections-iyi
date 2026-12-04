@@ -1,0 +1,86 @@
+module heap/heap
+
+# What `peek` and `pop` answer when there is nothing in the heap.
+pub struct EmptyHeap
+end
+
+impl Error for EmptyHeap
+  def message : String
+    "the heap is empty"
+  end
+end
+
+# A heap over an array: the root is at index 0 and the children of index `i`
+# are at `2i + 1` and `2i + 2`. Subclasses decide the order by implementing
+# `swim_up` and `swim_down`; `binary_heap` has the two usual ones.
+#
+# Crystal's shard called these `extract_root` (look) and `extract_root!`
+# (remove). A name cannot end in `!` here, so they are `peek` and `pop`.
+pub abstract class Heap(T)
+  getter elements : Array(T)
+
+  def initialize
+    @elements = [] of T
+  end
+
+  # Adds one element.
+  def add(element : T) : Nil
+    @elements << element
+    swim_up(@elements.size - 1)
+  end
+
+  # Adds every element of *elements*, in order.
+  def add_all(elements : Array(T)) : Nil
+    elements.each { |element| add(element) }
+  end
+
+  private abstract def swim_up(index : Int32) : Nil
+  private abstract def swim_down(index : Int32) : Nil
+
+  def size : Int32
+    @elements.size
+  end
+
+  def empty? : Bool
+    @elements.empty?
+  end
+
+  # The root, left where it is.
+  def peek : T | EmptyHeap
+    return EmptyHeap.new if @elements.empty?
+    @elements[0]
+  end
+
+  # The root, removed.
+  def pop : T | EmptyHeap
+    return EmptyHeap.new if @elements.empty?
+    swap(0, size - 1)
+    root = @elements.pop
+    swim_down(0)
+    root
+  end
+
+  # The elements in heap order, root first. The heap itself is left as it was.
+  def sorted : Array(T)
+    copy = dup
+    result = [] of T
+    until copy.empty?
+      result << copy.pop.or_panic
+    end
+    result
+  end
+
+  # A heap with the same elements; adding to or popping from one does not
+  # change the other.
+  def dup : self
+    copy = self.class.new
+    copy.add_all(@elements)
+    copy
+  end
+
+  protected def swap(first : Int32, second : Int32) : Nil
+    held = @elements[first]
+    @elements[first] = @elements[second]
+    @elements[second] = held
+  end
+end

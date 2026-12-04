@@ -1,0 +1,197 @@
+module spec/graph_test
+
+import graph/graph::{Graph}
+import spec/expect::{expect}
+
+test "Graph #initialize: creates an empty graph" do
+  graph = Graph(Int32).new
+  expect graph.empty?
+  expect graph.size == 0
+end
+
+test "Graph #add_node: adds a node to the graph" do
+  graph = Graph(Int32).new
+  node = graph.add_node(1)
+  expect graph.size == 1
+  expect node.value == 1
+end
+
+test "Graph #add_node: reuses the existing node when the value is already present" do
+  graph = Graph(Int32).new
+  first = graph.add_node(1)
+  second = graph.add_node(1)
+  first.value = 7
+  expect second.value == 7 # the same object, not a copy
+  expect graph.size == 1
+end
+
+test "Graph #add_edge: adds an edge between two nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  expect graph.neighbors(1).size == 1
+  expect graph.neighbors(2).size == 1
+end
+
+test "Graph #add_edge: does not add duplicate edges" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(1, 2)
+  expect graph.neighbors(1).size == 1
+end
+
+test "Graph #remove_edge: removes an edge between two nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.remove_edge(1, 2)
+  expect (graph.neighbors(1)).empty?
+  expect (graph.neighbors(2)).empty?
+end
+
+test "Graph #neighbors: returns empty array for non-existent node" do
+  graph = Graph(Int32).new
+  expect (graph.neighbors(1)).empty?
+end
+
+test "Graph #neighbors: returns adjacent nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(1, 3)
+  expect graph.neighbors(1).size == 2
+end
+
+test "#fully_connected?: returns true for empty array" do
+  graph = Graph(Int32).new
+  expect graph.fully_connected?([] of Int32)
+end
+
+test "#fully_connected?: returns true for single node" do
+  graph = Graph(Int32).new
+  graph.add_node(1)
+  expect graph.fully_connected?([1])
+end
+
+test "#fully_connected?: returns true for two connected nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  expect graph.fully_connected?([1, 2])
+end
+
+test "#fully_connected?: returns true for three fully connected nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(2, 3)
+  graph.add_edge(1, 3)
+  expect graph.fully_connected?([1, 2, 3])
+end
+
+test "#fully_connected?: returns false for three partially connected nodes" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(2, 3)
+  # Missing edge between 1 and 3
+  expect (graph.fully_connected?([1, 2, 3])) == false
+end
+
+test "#find_subgraphs: finds all connected pairs" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(2, 3)
+  graph.add_edge(1, 3)
+  subgraphs = graph.find_subgraphs(2)
+  expect subgraphs.size == 3
+  expect subgraphs.includes?([1, 2])
+  expect subgraphs.includes?([2, 3])
+  expect subgraphs.includes?([1, 3])
+end
+
+test "#find_subgraphs: finds triangle subgraphs" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(2, 3)
+  graph.add_edge(1, 3)
+  subgraphs = graph.find_subgraphs(3)
+  expect subgraphs.size == 1
+  expect subgraphs.first == [1, 2, 3]
+end
+
+test "#find_subgraphs: returns empty array for impossible size" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  expect (graph.find_subgraphs(3)).empty?
+end
+
+test "#largest_clique: returns empty array for empty graph" do
+  graph = Graph(Int32).new
+  expect (graph.largest_clique).empty?
+end
+
+test "#largest_clique: returns single node for isolated node" do
+  graph = Graph(Int32).new
+  graph.add_node(1)
+  expect graph.largest_clique == [1]
+end
+
+test "#largest_clique: finds clique in triangle" do
+  graph = Graph(Int32).new
+  graph.add_edge(1, 2)
+  graph.add_edge(2, 3)
+  graph.add_edge(1, 3)
+  expect graph.largest_clique == [1, 2, 3]
+end
+
+test "#largest_clique: finds largest clique in complex graph" do
+  graph = Graph(Int32).new
+  # Create a graph with a 4-clique and a triangle
+  graph.add_edge(1, 2)
+  graph.add_edge(1, 3)
+  graph.add_edge(1, 4)
+  graph.add_edge(2, 3)
+  graph.add_edge(2, 4)
+  graph.add_edge(3, 4)
+  graph.add_edge(5, 6)
+  graph.add_edge(6, 7)
+  graph.add_edge(5, 7)
+  expect graph.largest_clique == [1, 2, 3, 4]
+end
+
+# A square 1-2-3-4 with one diagonal, 1-3: two triangles sharing an edge.
+def square_with_diagonal : Graph(Int32)
+  graph = Graph(Int32).new
+  [{1, 2}, {2, 3}, {3, 4}, {4, 1}, {1, 3}].each { |edge| graph.add_edge(edge[0], edge[1]) }
+  graph
+end
+
+test "#find_subgraphs: size 0 is the one empty subgraph" do
+  expect square_with_diagonal.find_subgraphs(0) == [[] of Int32]
+end
+
+test "#find_subgraphs: size 1 is every node on its own" do
+  singles = square_with_diagonal.find_subgraphs(1).map(&.first).sorted
+  expect singles == [1, 2, 3, 4]
+end
+
+test "#find_subgraphs: size 2 is every edge, once" do
+  pairs = square_with_diagonal.find_subgraphs(2).map(&.sorted)
+  expect pairs.size == 5
+  [[1, 2], [2, 3], [3, 4], [1, 4], [1, 3]].each { |edge| expect pairs.includes?(edge) }
+  expect pairs.includes?([2, 4]) == false
+end
+
+test "#find_subgraphs: size 3 is the two triangles" do
+  triangles = square_with_diagonal.find_subgraphs(3).map(&.sorted)
+  expect triangles.size == 2
+  expect triangles.includes?([1, 2, 3])
+  expect triangles.includes?([1, 3, 4])
+end
+
+test "#find_subgraphs: nothing at the node count or beyond it" do
+  graph = square_with_diagonal
+  expect graph.find_subgraphs(4).empty?
+  expect graph.find_subgraphs(5).empty?
+end
+
+test "#find_subgraphs: an empty graph" do
+  graph = Graph(Int32).new
+  expect graph.find_subgraphs(2).empty?
+  expect graph.largest_clique.empty?
+end

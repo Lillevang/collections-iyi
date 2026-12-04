@@ -1,0 +1,115 @@
+module heap/priority_queue
+
+import heap/binary_heap::{BinaryHeapMin}
+import heap/heap::{EmptyHeap}
+
+# What the queue answers when asked for a value it does not have.
+pub struct EmptyQueue
+end
+
+impl Error for EmptyQueue
+  def message : String
+    "the priority queue is empty"
+  end
+end
+
+# A value with the priority it was pushed at. Ordered by priority alone, so
+# the value's type needs no ordering of its own.
+pub struct Entry(T, P)
+  getter value : T
+  getter priority : P
+
+  def initialize(@value : T, @priority : P)
+  end
+
+  def <(other : Entry(T, P)) : Bool
+    priority < other.priority
+  end
+end
+
+# Values that come out lowest priority first. The priority type needs `<`.
+#
+# ```
+# queue = PriorityQueue(String, Int32).new
+# queue.push("low", 5)
+# queue.push("high", 1)
+# queue.pop # => "high"
+# ```
+#
+# `pop` and `peek` answer `EmptyQueue` on an empty queue; `pop?` and `peek?`
+# answer nil, which reads well in `while value = queue.pop?`.
+pub class PriorityQueue(T, P)
+  def initialize
+    @heap = BinaryHeapMin(Entry(T, P)).new
+  end
+
+  # Adds *value* at *priority*. Returns the queue, so pushes chain.
+  def push(value : T, priority : P) : self
+    @heap.add(Entry(T, P).new(value, priority))
+    self
+  end
+
+  # Removes and returns the value with the lowest priority.
+  def pop : T | EmptyQueue
+    entry = take
+    entry ? entry.value : EmptyQueue.new
+  end
+
+  def pop? : T | Nil
+    entry = take
+    entry ? entry.value : nil
+  end
+
+  # As `pop`, with the priority alongside.
+  def pop_entry : Tuple(T, P) | EmptyQueue
+    entry = take
+    entry ? {entry.value, entry.priority} : EmptyQueue.new
+  end
+
+  def pop_entry? : Tuple(T, P) | Nil
+    entry = take
+    entry ? {entry.value, entry.priority} : nil
+  end
+
+  # The value with the lowest priority, left in the queue.
+  def peek : T | EmptyQueue
+    entry = front
+    entry ? entry.value : EmptyQueue.new
+  end
+
+  def peek? : T | Nil
+    entry = front
+    entry ? entry.value : nil
+  end
+
+  # As `peek`, with the priority alongside.
+  def peek_entry : Tuple(T, P) | EmptyQueue
+    entry = front
+    entry ? {entry.value, entry.priority} : EmptyQueue.new
+  end
+
+  def peek_entry? : Tuple(T, P) | Nil
+    entry = front
+    entry ? {entry.value, entry.priority} : nil
+  end
+
+  def size : Int32
+    @heap.size
+  end
+
+  def empty? : Bool
+    @heap.empty?
+  end
+
+  # The lowest entry, removed, or nil when there is none.
+  private def take : Entry(T, P) | Nil
+    entry = @heap.pop
+    entry.is_a?(EmptyHeap) ? nil : entry
+  end
+
+  # The lowest entry, left where it is, or nil when there is none.
+  private def front : Entry(T, P) | Nil
+    entry = @heap.peek
+    entry.is_a?(EmptyHeap) ? nil : entry
+  end
+end

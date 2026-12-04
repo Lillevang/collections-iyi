@@ -1,0 +1,74 @@
+module spec/disjoint_set_test
+
+import disjoint_set::{DisjointSet}
+import spec/expect::{expect}
+
+test "DisjointSet #initialize: creates an empty structure" do
+  ds = DisjointSet(Int32).new
+  expect ds.empty?
+  expect ds.size == 0
+  expect ds.count == 0
+end
+
+test "DisjointSet #add: registers a value as its own singleton set" do
+  ds = DisjointSet(Int32).new
+  ds.add(1)
+  expect ds.includes?(1)
+  expect ds.size == 1
+  expect ds.count == 1
+end
+
+test "DisjointSet #add: is idempotent" do
+  ds = DisjointSet(Int32).new
+  ds.add(1)
+  ds.add(1)
+  expect ds.size == 1
+  expect ds.count == 1
+end
+
+test "DisjointSet #find: auto-registers an unseen value" do
+  ds = DisjointSet(String).new
+  expect ds.find("x") == "x"
+  expect ds.includes?("x")
+end
+
+test "DisjointSet #union: merges two sets and reports the merge" do
+  ds = DisjointSet(Int32).new
+  expect ds.union(1, 2)
+  expect ds.connected?(1, 2)
+  expect ds.count == 1
+end
+
+test "DisjointSet #union: returns false when the values are already connected" do
+  ds = DisjointSet(Int32).new
+  ds.union(1, 2)
+  expect (ds.union(1, 2)) == false
+  expect ds.count == 1
+end
+
+test "DisjointSet #union: connects values transitively through a chain of unions" do
+  ds = DisjointSet(Int32).new
+  ds.union(1, 2)
+  ds.union(2, 3)
+  ds.union(3, 4)
+  expect ds.connected?(1, 4)
+  expect ds.count == 1
+  expect ds.size == 4
+end
+
+test "DisjointSet #connected?: returns false for values in different sets" do
+  ds = DisjointSet(Int32).new
+  ds.union(1, 2)
+  expect (ds.connected?(1, 3)) == false
+end
+
+test "DisjointSet #subsets: groups every element by its set" do
+  ds = DisjointSet(Int32).new
+  ds.union(1, 2)
+  ds.union(3, 4)
+  ds.add(5)
+
+  subsets = ds.subsets.map(&.sorted).sorted_by(&.first)
+  expect subsets == [[1, 2], [3, 4], [5]]
+  expect ds.count == 3
+end
